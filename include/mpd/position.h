@@ -35,6 +35,10 @@ enum mpd_position_whence {
 	MPD_POSITION_BEFORE_CURRENT,
 };
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * Looks up the character of the specified whence position.
  *
@@ -44,5 +48,9 @@ enum mpd_position_whence {
  */
 const char *
 mpd_position_whence_char(enum mpd_position_whence whence);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
