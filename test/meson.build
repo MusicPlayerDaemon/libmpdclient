@@ -20,6 +20,7 @@ test(
     't_commands.cxx',
     't_names.cxx',
     't_parser.cxx',
+    't_settings.cxx',
     'capture.c',
     include_directories: inc,
     override_options: ['cpp_std=c++17'],
