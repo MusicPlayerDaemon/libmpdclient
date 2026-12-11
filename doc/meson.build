@@ -12,8 +12,6 @@ doxyfile = configure_file(input: 'doxygen.conf.in',
                           output: 'doxygen.conf',
                           configuration: dconf)
 
-datadir = join_paths(get_option('datadir'), 'doc', 'spede')
-
 html_target = custom_target('apidocs',
                             input: doxyfile,
                             output: 'html',
