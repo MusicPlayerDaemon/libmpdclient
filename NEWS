@@ -1,5 +1,6 @@
 libmpdclient 2.28 (not yet released)
 * connection: prevent emitting of SIGPIPE
+* connection: fix connecting and receiving on Windows (2.27 regression)
 * song: fix floating point rounding error
 * don't define _GNU_SOURCE on Windows (smaller MinGW binaries)
 * test: migrate from "check" to GoogleTest
