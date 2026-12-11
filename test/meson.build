@@ -18,6 +18,7 @@ test(
   executable(
     'TestLibmpdclient',
     't_commands.cxx',
+    't_names.cxx',
     't_parser.cxx',
     'capture.c',
     include_directories: inc,
