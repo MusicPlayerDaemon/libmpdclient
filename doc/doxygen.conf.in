@@ -99,7 +99,7 @@ GENERATE_PERLMOD = NO
 ENABLE_PREPROCESSING = YES
 MACRO_EXPANSION = YES
 EXPAND_ONLY_PREDEF = YES
-PREDEFINED = mpd_pure= mpd_const= mpd_malloc=
+PREDEFINED = mpd_pure= mpd_const= mpd_malloc= mpd_sentinel=
 
 #---------------------------------------------------------------------------
 # Configuration options related to the dot tool
