@@ -1,4 +1,4 @@
-libmpdclient 2.28 (not yet released)
+libmpdclient 2.28 (2026/12/11)
 * connection: prevent emitting of SIGPIPE
 * connection: fix connecting and receiving on Windows (2.27 regression)
 * song: fix floating point rounding error
