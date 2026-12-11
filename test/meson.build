@@ -1,9 +1,3 @@
-executable('main',
-  'main.c',
-  dependencies: [
-    libmpdclient_dep,
-  ])
-
 test('t_iso8601', executable('t_iso8601',
   't_iso8601.cxx',
   '../src/iso8601.c',
