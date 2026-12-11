@@ -5,7 +5,8 @@ libmpdclient is a C library which implements the `Music Player Daemon
 <http://www.musicpd.org/>`__ protocol.
 
 The API documentation is generated during the build if you have
-doxygen.  You may browse it online:
+doxygen and pass ``-Ddocumentation=true`` to Meson.  You may browse
+it online:
 
 http://www.musicpd.org/doc/libmpdclient/
 
@@ -19,10 +20,10 @@ Installing from source
 
 You need:
 
-- a C99 compliant compiler (e.g. gcc)
+- a C11 compliant compiler (e.g. gcc)
 - `Meson 0.56 <http://mesonbuild.com/>`__ and `Ninja <https://ninja-build.org/>`__
 
-Run ``meson``:
+Run ``meson``::
 
  meson setup output
 
