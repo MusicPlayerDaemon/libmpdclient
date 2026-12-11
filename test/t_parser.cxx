@@ -3,6 +3,7 @@
 
 #include "config.h"
 #include <mpd/pair.h>
+#include <mpd/parser.h>
 #include <mpd/song.h>
 
 #include <gtest/gtest.h>
@@ -10,6 +11,8 @@
 #ifdef HAVE_SETLOCALE
 #include <locale.h>
 #endif
+
+#include <string.h>
 
 static struct mpd_song *
 Begin(const char *name, const char *value) noexcept
@@ -75,6 +78,83 @@ TEST(Song, Parser)
 	EXPECT_EQ(mpd_song_get_duration(song), 33u);
 
 	mpd_song_free(song);
+}
+
+static enum mpd_parser_result
+Feed(struct mpd_parser *parser, const char *line) noexcept
+{
+	static char buffer[256];
+	strcpy(buffer, line);
+	return mpd_parser_feed(parser, buffer);
+}
+
+TEST(LineParser, Success)
+{
+	struct mpd_parser *parser = mpd_parser_new();
+	ASSERT_NE(parser, nullptr);
+
+	EXPECT_EQ(Feed(parser, "OK"), MPD_PARSER_SUCCESS);
+	EXPECT_FALSE(mpd_parser_is_discrete(parser));
+
+	EXPECT_EQ(Feed(parser, "list_OK"), MPD_PARSER_SUCCESS);
+	EXPECT_TRUE(mpd_parser_is_discrete(parser));
+
+	mpd_parser_free(parser);
+}
+
+TEST(LineParser, Pair)
+{
+	struct mpd_parser *parser = mpd_parser_new();
+	ASSERT_NE(parser, nullptr);
+
+	EXPECT_EQ(Feed(parser, "file: foo/bar.ogg"), MPD_PARSER_PAIR);
+	EXPECT_STREQ(mpd_parser_get_name(parser), "file");
+	EXPECT_STREQ(mpd_parser_get_value(parser), "foo/bar.ogg");
+
+	/* only the first colon separates name and value */
+	EXPECT_EQ(Feed(parser, "Title: a: b"), MPD_PARSER_PAIR);
+	EXPECT_STREQ(mpd_parser_get_name(parser), "Title");
+	EXPECT_STREQ(mpd_parser_get_value(parser), "a: b");
+
+	/* an empty value */
+	EXPECT_EQ(Feed(parser, "Title: "), MPD_PARSER_PAIR);
+	EXPECT_STREQ(mpd_parser_get_name(parser), "Title");
+	EXPECT_STREQ(mpd_parser_get_value(parser), "");
+
+	mpd_parser_free(parser);
+}
+
+TEST(LineParser, Error)
+{
+	struct mpd_parser *parser = mpd_parser_new();
+	ASSERT_NE(parser, nullptr);
+
+	EXPECT_EQ(Feed(parser, "ACK [50@2] {play} No such song"),
+		  MPD_PARSER_ERROR);
+	EXPECT_EQ(mpd_parser_get_server_error(parser), MPD_SERVER_ERROR_NO_EXIST);
+	EXPECT_EQ(mpd_parser_get_at(parser), 2u);
+	EXPECT_STREQ(mpd_parser_get_message(parser), "No such song");
+
+	/* without command and message */
+	EXPECT_EQ(Feed(parser, "ACK [5@0] {}"), MPD_PARSER_ERROR);
+	EXPECT_EQ(mpd_parser_get_server_error(parser), MPD_SERVER_ERROR_UNKNOWN_CMD);
+	EXPECT_EQ(mpd_parser_get_at(parser), 0u);
+	EXPECT_EQ(mpd_parser_get_message(parser), nullptr);
+
+	mpd_parser_free(parser);
+}
+
+TEST(LineParser, Malformed)
+{
+	struct mpd_parser *parser = mpd_parser_new();
+	ASSERT_NE(parser, nullptr);
+
+	EXPECT_EQ(Feed(parser, "foo"), MPD_PARSER_MALFORMED);
+	EXPECT_EQ(Feed(parser, "foo:bar"), MPD_PARSER_MALFORMED);
+	EXPECT_EQ(Feed(parser, "ACK [50@2 {play} No such song"),
+		  MPD_PARSER_MALFORMED);
+
+	mpd_parser_free(parser);
 }
 
 #ifdef HAVE_SETLOCALE
