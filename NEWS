@@ -1,6 +1,8 @@
 libmpdclient 2.28 (not yet released)
 * connection: prevent emmiting of SIGPIPE
 * song: fix floating point rounding error
+* support MPD protocol 0.24
+  - status: add mpd_status_get_last_loaded_playlist()
 * support MPD protocol 0.25
   - tag "ReleaseType"
 

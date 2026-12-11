@@ -405,6 +405,16 @@ const char *
 mpd_status_get_partition(const struct mpd_status *status);
 
 /**
+ * Returns the name of the last loaded stored playlist or NULL if the
+ * server did not send one.
+ *
+ * @since libmpdclient 2.28, MPD 0.24
+ */
+mpd_pure
+const char *
+mpd_status_get_last_loaded_playlist(const struct mpd_status *status);
+
+/**
  * Returns the error message
  */
 mpd_pure

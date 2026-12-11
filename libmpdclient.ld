@@ -466,6 +466,7 @@ global:
 	mpd_status_get_audio_format;
 	mpd_status_get_update_id;
 	mpd_status_get_partition;
+	mpd_status_get_last_loaded_playlist;
 	mpd_status_get_error;
 	mpd_lookup_single_state;
 	mpd_parse_single_state;
