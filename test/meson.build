@@ -1,34 +1,30 @@
-test('t_iso8601', executable('t_iso8601',
-  't_iso8601.cxx',
-  '../src/iso8601.c',
-  include_directories: inc,
-  override_options: ['cpp_std=c++17'],
-  dependencies: [
-    gtest_dep,
-  ]),
-  protocol: 'gtest')
-
-test('t_commands', executable('t_commands',
-  't_commands.cxx',
-  'capture.c',
-  include_directories: inc,
-  override_options: ['cpp_std=c++17'],
-  dependencies: [
-    libmpdclient_dep,
-    platform_deps,
-    gtest_dep,
-  ]),
-  protocol: 'gtest')
+test(
+  'TestInternal',
+  executable(
+    'TestInternal',
+    't_iso8601.cxx',
+    '../src/iso8601.c',
+    include_directories: inc,
+    override_options: ['cpp_std=c++17'],
+    dependencies: [
+      gtest_dep,
+    ],
+  ),
+  protocol: 'gtest',
+)
 
 test(
-  't_parser',
+  'TestLibmpdclient',
   executable(
-    't_parser',
+    'TestLibmpdclient',
+    't_commands.cxx',
     't_parser.cxx',
+    'capture.c',
     include_directories: inc,
     override_options: ['cpp_std=c++17'],
     dependencies: [
       libmpdclient_dep,
+      platform_deps,
       gtest_dep,
     ],
   ),
