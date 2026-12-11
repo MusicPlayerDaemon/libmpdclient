@@ -246,8 +246,9 @@ mpd_search_add_group_tag(struct mpd_connection *connection,
  * Sort the results by the specified named attribute.
  *
  * @param connection a #mpd_connection
- * @param name the attribute name to sort with; can be a tag name or
- * "Last-Modified"
+ * @param name the attribute name to sort with; can be a tag name,
+ * "Last-Modified", "Added" (MPD 0.24) or, in queue searches, "prio"
+ * (MPD 0.24)
  * @param descending sort in reverse order?
  * @return true on success, false on error
  *
