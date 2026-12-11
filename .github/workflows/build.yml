@@ -84,9 +84,9 @@ jobs:
       - name: Meson Build
         uses: BSFishy/meson-build@v1.0.3
         with:
-          action: build
+          action: test
           directory: output
-          setup-options: -Ddocumentation=false
+          setup-options: -Ddocumentation=false -Dtest=true
           options: --verbose
           meson-version: 1.3.0
 
@@ -102,8 +102,8 @@ jobs:
       - name: Meson Build
         uses: BSFishy/meson-build@v1.0.3
         with:
-          action: build
+          action: test
           directory: output
-          setup-options: -Ddefault_library=static -Ddocumentation=false
+          setup-options: -Ddefault_library=static -Ddocumentation=false -Dtest=true
           options: --verbose
           meson-version: 1.3.0
