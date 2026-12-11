@@ -21,7 +21,11 @@ endif
 conf.set_quoted('DEFAULT_HOST', get_option('default_host'))
 conf.set('DEFAULT_PORT', get_option('default_port'))
 
-conf.set('HAVE_STRNDUP', cc.has_function('strndup', prefix: '#define _GNU_SOURCE\n#include <string.h>'))
+# for strdup() with glibc; not on Windows, where it would enable
+# MinGW's own (big) printf() and strtod() implementation
+gnu_source = host_machine.system() != 'windows'
+
+conf.set('HAVE_STRNDUP', cc.has_function('strndup', prefix: (gnu_source ? '#define _GNU_SOURCE\n' : '') + '#include <string.h>'))
 conf.set('HAVE_SETLOCALE', cc.has_function('setlocale', prefix: '#include <locale.h>'))
 conf.set('HAVE_USELOCALE', cc.has_function('uselocale', prefix: '#define _GNU_SOURCE\n#include <locale.h>'))
 
@@ -42,8 +46,7 @@ splitted_version = meson.project_version().split('.')
 common_cflags = [
 ]
 
-if cc.get_id() != 'msvc'
-  # for strdup() with glibc
+if gnu_source
   common_cflags += '-D_GNU_SOURCE'
 endif
 
