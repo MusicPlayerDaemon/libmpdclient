@@ -28,25 +28,37 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt install -y --no-install-recommends \
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
             meson \
             libgtest-dev
 
-      - name: Full Build
-        uses: BSFishy/meson-build@v1.0.3
-        with:
-          action: test
-          directory: output/full
-          setup-options: -Ddocumentation=false -Dtest=true
-          options: --verbose
+      - name: Configure
+        run: |
+          meson setup \
+            -Ddocumentation=false \
+            -Dtest=true \
+            output/full
 
-      - name: Mini Build
-        uses: BSFishy/meson-build@v1.0.3
-        with:
-          action: test
-          directory: output/mini
-          setup-options: -Ddocumentation=false -Dtest=true -Dtcp=false
-          options: --verbose
+      - name: Build
+        run: meson compile -C output/full --verbose
+
+      - name: Unit Tests
+        run: meson test -C output/full --print-errorlogs
+
+      - name: Configure Mini
+        run: |
+          meson setup \
+            -Ddocumentation=false \
+            -Dtest=true \
+            -Dtcp=false \
+            output/mini
+
+      - name: Build Mini
+        run: meson compile -C output/mini --verbose
+
+      - name: Unit Tests Mini
+        run: meson test -C output/mini --print-errorlogs
 
   build-macos:
     runs-on: macos-latest
@@ -59,21 +71,24 @@ jobs:
         with:
           key: macos
 
-      - uses: actions/setup-python@v5
-
       - name: Install dependencies
         run: |
           brew install \
             meson ninja \
             googletest
 
-      - name: Meson Build
-        uses: BSFishy/meson-build@v1.0.3
-        with:
-          action: test
-          directory: output
-          setup-options: -Ddocumentation=false -Dtest=true
-          options: --verbose
+      - name: Configure
+        run: |
+          meson setup \
+            -Ddocumentation=false \
+            -Dtest=true \
+            output
+
+      - name: Build
+        run: meson compile -C output --verbose
+
+      - name: Unit Tests
+        run: meson test -C output --print-errorlogs
 
   build-windows:
     runs-on: windows-latest
@@ -81,14 +96,17 @@ jobs:
       - id: checkout
         uses: actions/checkout@v5
 
-      - name: Meson Build
-        uses: BSFishy/meson-build@v1.0.3
-        with:
-          action: test
-          directory: output
-          setup-options: -Ddocumentation=false -Dtest=true
-          options: --verbose
-          meson-version: 1.3.0
+      - name: Install dependencies
+        run: pip install meson==1.3.0 ninja
+
+      - name: Configure
+        run: meson setup -Ddocumentation=false -Dtest=true output
+
+      - name: Build
+        run: meson compile -C output --verbose
+
+      - name: Unit Tests
+        run: meson test -C output --print-errorlogs
 
   build-windows-msvc:
     runs-on: windows-latest
@@ -99,11 +117,14 @@ jobs:
       - name: Add VisualStudio command line tools into path
         uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Meson Build
-        uses: BSFishy/meson-build@v1.0.3
-        with:
-          action: test
-          directory: output
-          setup-options: -Ddefault_library=static -Ddocumentation=false -Dtest=true
-          options: --verbose
-          meson-version: 1.3.0
+      - name: Install dependencies
+        run: pip install meson==1.3.0 ninja
+
+      - name: Configure
+        run: meson setup -Ddefault_library=static -Ddocumentation=false -Dtest=true output
+
+      - name: Build
+        run: meson compile -C output --verbose
+
+      - name: Unit Tests
+        run: meson test -C output --print-errorlogs
