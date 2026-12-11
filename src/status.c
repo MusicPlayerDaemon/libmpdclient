@@ -151,7 +151,7 @@ parse_ms(const char *p)
 		return 0;
 
 	if (*p >= '0' && *p <= '9')
-		ms += 10 * (*p - '0');
+		ms += 10 * (*p++ - '0');
 	else
 		return ms;
 
