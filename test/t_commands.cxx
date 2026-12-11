@@ -12,6 +12,22 @@
 #include <mpd/player.h>
 #include <mpd/mount.h>
 #include <mpd/sticker.h>
+#include <mpd/mixer.h>
+#include <mpd/output.h>
+#include <mpd/partition.h>
+#include <mpd/message.h>
+#include <mpd/neighbor.h>
+#include <mpd/fingerprint.h>
+#include <mpd/albumart.h>
+#include <mpd/readpicture.h>
+#include <mpd/binary.h>
+#include <mpd/password.h>
+#include <mpd/idle.h>
+#include <mpd/replay_gain.h>
+#include <mpd/stringnormalization.h>
+#include <mpd/status.h>
+#include <mpd/stats.h>
+#include <mpd/send.h>
 
 extern "C" {
 #include "capture.h"
@@ -609,6 +625,521 @@ TEST_F(CommandTest, MountCommands)
 
 	EXPECT_TRUE(mpd_send_unmount(c, "foo"));
 	EXPECT_EQ(ReceiveAndCancel(), "unmount \"foo\"\n");
+}
+
+TEST_F(CommandTest, PlaybackCommands)
+{
+	EXPECT_TRUE(mpd_send_current_song(c));
+	EXPECT_EQ(ReceiveAndCancel(), "currentsong\n");
+
+	EXPECT_TRUE(mpd_send_play(c));
+	EXPECT_EQ(ReceiveAndCancel(), "play\n");
+
+	EXPECT_TRUE(mpd_send_play_pos(c, 3));
+	EXPECT_EQ(ReceiveAndCancel(), "play \"3\"\n");
+
+	EXPECT_TRUE(mpd_send_play_id(c, 42));
+	EXPECT_EQ(ReceiveAndCancel(), "playid \"42\"\n");
+
+	EXPECT_TRUE(mpd_send_stop(c));
+	EXPECT_EQ(ReceiveAndCancel(), "stop\n");
+
+	EXPECT_TRUE(mpd_send_toggle_pause(c));
+	EXPECT_EQ(ReceiveAndCancel(), "pause\n");
+
+	EXPECT_TRUE(mpd_send_pause(c, true));
+	EXPECT_EQ(ReceiveAndCancel(), "pause \"1\"\n");
+
+	EXPECT_TRUE(mpd_send_pause(c, false));
+	EXPECT_EQ(ReceiveAndCancel(), "pause \"0\"\n");
+
+	EXPECT_TRUE(mpd_send_next(c));
+	EXPECT_EQ(ReceiveAndCancel(), "next\n");
+
+	EXPECT_TRUE(mpd_send_previous(c));
+	EXPECT_EQ(ReceiveAndCancel(), "previous\n");
+
+	EXPECT_TRUE(mpd_send_clearerror(c));
+	EXPECT_EQ(ReceiveAndCancel(), "clearerror\n");
+}
+
+TEST_F(CommandTest, OptionsCommands)
+{
+	EXPECT_TRUE(mpd_send_repeat(c, true));
+	EXPECT_EQ(ReceiveAndCancel(), "repeat \"1\"\n");
+
+	EXPECT_TRUE(mpd_send_random(c, false));
+	EXPECT_EQ(ReceiveAndCancel(), "random \"0\"\n");
+
+	EXPECT_TRUE(mpd_send_single(c, true));
+	EXPECT_EQ(ReceiveAndCancel(), "single \"1\"\n");
+
+	EXPECT_TRUE(mpd_send_single_state(c, MPD_SINGLE_ONESHOT));
+	EXPECT_EQ(ReceiveAndCancel(), "single \"oneshot\"\n");
+
+	EXPECT_TRUE(mpd_send_consume(c, false));
+	EXPECT_EQ(ReceiveAndCancel(), "consume \"0\"\n");
+
+	EXPECT_TRUE(mpd_send_consume_state(c, MPD_CONSUME_ONESHOT));
+	EXPECT_EQ(ReceiveAndCancel(), "consume \"oneshot\"\n");
+
+	EXPECT_TRUE(mpd_send_crossfade(c, 5));
+	EXPECT_EQ(ReceiveAndCancel(), "crossfade \"5\"\n");
+
+	EXPECT_TRUE(mpd_send_mixrampdb(c, -17.5));
+	EXPECT_EQ(ReceiveAndCancel(), "mixrampdb \"-17.500000\"\n");
+
+	EXPECT_TRUE(mpd_send_mixrampdelay(c, 2));
+	EXPECT_EQ(ReceiveAndCancel(), "mixrampdelay \"2.000000\"\n");
+
+	EXPECT_TRUE(mpd_send_replay_gain_status(c));
+	EXPECT_EQ(ReceiveAndCancel(), "replay_gain_status\n");
+
+	EXPECT_TRUE(mpd_send_replay_gain_mode(c, MPD_REPLAY_ALBUM));
+	EXPECT_EQ(ReceiveAndCancel(), "replay_gain_mode \"album\"\n");
+}
+
+TEST_F(CommandTest, InvalidEnums)
+{
+	/* invalid enum values are rejected without sending
+	   anything */
+	EXPECT_FALSE(mpd_send_single_state(c, MPD_SINGLE_UNKNOWN));
+	EXPECT_FALSE(mpd_send_consume_state(c, MPD_CONSUME_UNKNOWN));
+
+	EXPECT_FALSE(mpd_send_save_queue(c, "foo", MPD_QUEUE_SAVE_MODE_UNKNOWN));
+	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_ARGUMENT);
+	EXPECT_TRUE(mpd_connection_clear_error(c));
+
+	EXPECT_FALSE(mpd_send_replay_gain_mode(c, MPD_REPLAY_UNKNOWN));
+	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_ARGUMENT);
+	EXPECT_TRUE(mpd_connection_clear_error(c));
+
+	/* the connection is still usable */
+	EXPECT_TRUE(mpd_send_stop(c));
+	EXPECT_EQ(ReceiveAndCancel(), "stop\n");
+}
+
+TEST_F(CommandTest, MixerCommands)
+{
+	EXPECT_TRUE(mpd_send_set_volume(c, 42));
+	EXPECT_EQ(ReceiveAndCancel(), "setvol \"42\"\n");
+
+	EXPECT_TRUE(mpd_send_change_volume(c, -5));
+	EXPECT_EQ(ReceiveAndCancel(), "volume \"-5\"\n");
+
+	EXPECT_TRUE(mpd_send_get_volume(c));
+	EXPECT_EQ(ReceiveAndCancel(), "getvol\n");
+}
+
+TEST_F(CommandTest, QueueEditCommands)
+{
+	EXPECT_TRUE(mpd_send_add_whence(c, "foo", 0, MPD_POSITION_AFTER_CURRENT));
+	EXPECT_EQ(ReceiveAndCancel(), "add \"foo\" \"+0\"\n");
+
+	EXPECT_TRUE(mpd_send_add_id(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "addid \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_add_id_to(c, "foo", 5));
+	EXPECT_EQ(ReceiveAndCancel(), "addid \"foo\" \"5\"\n");
+
+	EXPECT_TRUE(mpd_send_add_id_whence(c, "foo", 2, MPD_POSITION_BEFORE_CURRENT));
+	EXPECT_EQ(ReceiveAndCancel(), "addid \"foo\" \"-2\"\n");
+
+	EXPECT_TRUE(mpd_send_delete(c, 3));
+	EXPECT_EQ(ReceiveAndCancel(), "delete \"3\"\n");
+
+	EXPECT_TRUE(mpd_send_delete_range(c, 3, 7));
+	EXPECT_EQ(ReceiveAndCancel(), "delete \"3:7\"\n");
+
+	EXPECT_TRUE(mpd_send_delete_range(c, 3, UINT_MAX));
+	EXPECT_EQ(ReceiveAndCancel(), "delete \"3:\"\n");
+
+	EXPECT_TRUE(mpd_send_delete_id(c, 42));
+	EXPECT_EQ(ReceiveAndCancel(), "deleteid \"42\"\n");
+
+	EXPECT_TRUE(mpd_send_shuffle(c));
+	EXPECT_EQ(ReceiveAndCancel(), "shuffle\n");
+
+	EXPECT_TRUE(mpd_send_shuffle_range(c, 1, 5));
+	EXPECT_EQ(ReceiveAndCancel(), "shuffle \"1:5\"\n");
+
+	EXPECT_TRUE(mpd_send_clear(c));
+	EXPECT_EQ(ReceiveAndCancel(), "clear\n");
+
+	EXPECT_TRUE(mpd_send_move(c, 1, 2));
+	EXPECT_EQ(ReceiveAndCancel(), "move \"1\" \"2\"\n");
+
+	EXPECT_TRUE(mpd_send_move_whence(c, 1, 0, MPD_POSITION_AFTER_CURRENT));
+	EXPECT_EQ(ReceiveAndCancel(), "move \"1\" \"+0\"\n");
+
+	EXPECT_TRUE(mpd_send_move_id(c, 42, 2));
+	EXPECT_EQ(ReceiveAndCancel(), "moveid \"42\" \"2\"\n");
+
+	EXPECT_TRUE(mpd_send_move_id_whence(c, 42, 1, MPD_POSITION_BEFORE_CURRENT));
+	EXPECT_EQ(ReceiveAndCancel(), "moveid \"42\" \"-1\"\n");
+
+	EXPECT_TRUE(mpd_send_move_range(c, 1, 3, 7));
+	EXPECT_EQ(ReceiveAndCancel(), "move \"1:3\" \"7\"\n");
+
+	EXPECT_TRUE(mpd_send_move_range_whence(c, 1, 3, 0, MPD_POSITION_AFTER_CURRENT));
+	EXPECT_EQ(ReceiveAndCancel(), "move \"1:3\" \"+0\"\n");
+
+	EXPECT_TRUE(mpd_send_swap(c, 1, 2));
+	EXPECT_EQ(ReceiveAndCancel(), "swap \"1\" \"2\"\n");
+
+	EXPECT_TRUE(mpd_send_swap_id(c, 42, 43));
+	EXPECT_EQ(ReceiveAndCancel(), "swapid \"42\" \"43\"\n");
+
+	EXPECT_TRUE(mpd_send_prio(c, 10, 3));
+	EXPECT_EQ(ReceiveAndCancel(), "prio \"10\" \"3\"\n");
+
+	EXPECT_TRUE(mpd_send_prio_range(c, 10, 3, 7));
+	EXPECT_EQ(ReceiveAndCancel(), "prio \"10\" \"3:7\"\n");
+
+	EXPECT_TRUE(mpd_send_prio_id(c, 10, 42));
+	EXPECT_EQ(ReceiveAndCancel(), "prioid \"10\" \"42\"\n");
+
+	EXPECT_TRUE(mpd_send_get_queue_song_id(c, 42));
+	EXPECT_EQ(ReceiveAndCancel(), "playlistid \"42\"\n");
+
+	EXPECT_TRUE(mpd_send_queue_changes_brief_range(c, 42, 6, 7));
+	EXPECT_EQ(ReceiveAndCancel(), "plchangesposid \"42\" \"6:7\"\n");
+}
+
+TEST_F(CommandTest, UnsignedArguments)
+{
+	/* values above INT_MAX must not be formatted as negative
+	   numbers */
+	EXPECT_TRUE(mpd_send_add_tag_id(c, 3000000000u, MPD_TAG_COMMENT, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "addtagid \"3000000000\" \"Comment\" \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_clear_tag_id(c, 3000000000u, MPD_TAG_COMMENT));
+	EXPECT_EQ(ReceiveAndCancel(), "cleartagid \"3000000000\" \"Comment\"\n");
+
+	EXPECT_TRUE(mpd_send_move_id_whence(c, 3000000000u, 1, MPD_POSITION_AFTER_CURRENT));
+	EXPECT_EQ(ReceiveAndCancel(), "moveid \"3000000000\" \"+1\"\n");
+
+	EXPECT_TRUE(mpd_send_move_range(c, 1, 3, 3000000000u));
+	EXPECT_EQ(ReceiveAndCancel(), "move \"1:3\" \"3000000000\"\n");
+
+	EXPECT_TRUE(mpd_send_output_set(c, 3000000000u, "dop", "1"));
+	EXPECT_EQ(ReceiveAndCancel(), "outputset \"3000000000\" \"dop\" \"1\"\n");
+}
+
+TEST_F(CommandTest, StoredPlaylistCommands)
+{
+	EXPECT_TRUE(mpd_send_list_playlist_range(c, "foo", 2, 5));
+	EXPECT_EQ(ReceiveAndCancel(), "listplaylist \"foo\" \"2:5\"\n");
+
+	EXPECT_TRUE(mpd_send_list_playlist_range_meta(c, "foo", 2, UINT_MAX));
+	EXPECT_EQ(ReceiveAndCancel(), "listplaylistinfo \"foo\" \"2:\"\n");
+
+	EXPECT_TRUE(mpd_send_playlist_add_to(c, "foo", "bar", 3));
+	EXPECT_EQ(ReceiveAndCancel(), "playlistadd \"foo\" \"bar\" \"3\"\n");
+
+	EXPECT_TRUE(mpd_send_playlist_move(c, "foo", 1, 2));
+	EXPECT_EQ(ReceiveAndCancel(), "playlistmove \"foo\" \"1\" \"2\"\n");
+
+	EXPECT_TRUE(mpd_send_playlist_move_range(c, "foo", 1, 3, 7));
+	EXPECT_EQ(ReceiveAndCancel(), "playlistmove \"foo\" \"1:3\" \"7\"\n");
+
+	EXPECT_TRUE(mpd_send_playlist_delete(c, "foo", 3));
+	EXPECT_EQ(ReceiveAndCancel(), "playlistdelete \"foo\" \"3\"\n");
+
+	EXPECT_TRUE(mpd_send_playlist_delete_range(c, "foo", 3, 7));
+	EXPECT_EQ(ReceiveAndCancel(), "playlistdelete \"foo\" \"3:7\"\n");
+
+	EXPECT_TRUE(mpd_send_save_queue(c, "foo", MPD_QUEUE_SAVE_MODE_APPEND));
+	EXPECT_EQ(ReceiveAndCancel(), "save \"foo\" \"append\"\n");
+
+	EXPECT_TRUE(mpd_send_load_range_to(c, "foo", 2, 5, 0, MPD_POSITION_AFTER_CURRENT));
+	EXPECT_EQ(ReceiveAndCancel(), "load \"foo\" \"2:5\" \"+0\"\n");
+
+	EXPECT_TRUE(mpd_send_load_range_to(c, "foo", 0, UINT_MAX, 3, MPD_POSITION_ABSOLUTE));
+	EXPECT_EQ(ReceiveAndCancel(), "load \"foo\" \"0:\" \"3\"\n");
+
+	EXPECT_TRUE(mpd_send_rename(c, "foo", "bar"));
+	EXPECT_EQ(ReceiveAndCancel(), "rename \"foo\" \"bar\"\n");
+
+	EXPECT_TRUE(mpd_send_rm(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "rm \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_playlistlength(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "playlistlength \"foo\"\n");
+}
+
+TEST_F(CommandTest, MoreDatabaseCommands)
+{
+	EXPECT_TRUE(mpd_send_list_all(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "listall \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_list_all_meta(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "listallinfo \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_list_meta(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "lsinfo \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_read_comments(c, "foo.ogg"));
+	EXPECT_EQ(ReceiveAndCancel(), "readcomments \"foo.ogg\"\n");
+
+	EXPECT_TRUE(mpd_send_update(c, nullptr));
+	EXPECT_EQ(ReceiveAndCancel(), "update\n");
+
+	EXPECT_TRUE(mpd_send_update(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "update \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_rescan(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "rescan \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_getfingerprint(c, "foo.ogg"));
+	EXPECT_EQ(ReceiveAndCancel(), "getfingerprint \"foo.ogg\"\n");
+
+	EXPECT_TRUE(mpd_send_albumart(c, "foo.ogg", 8192));
+	EXPECT_EQ(ReceiveAndCancel(), "albumart \"foo.ogg\" \"8192\"\n");
+
+	EXPECT_TRUE(mpd_send_readpicture(c, "foo.ogg", 0));
+	EXPECT_EQ(ReceiveAndCancel(), "readpicture \"foo.ogg\" \"0\"\n");
+}
+
+TEST_F(CommandTest, MoreSearch)
+{
+	EXPECT_TRUE(mpd_search_add_db_songs(c, true));
+	EXPECT_TRUE(mpd_search_add_tag_constraint(c, MPD_OPERATOR_DEFAULT,
+						  MPD_TAG_ARTIST, "Queen"));
+	EXPECT_TRUE(mpd_search_add_position(c, 3, MPD_POSITION_ABSOLUTE));
+	EXPECT_TRUE(mpd_search_commit(c));
+	EXPECT_EQ(ReceiveAndCancel(), "findadd Artist \"Queen\" position 3\n");
+
+	EXPECT_TRUE(mpd_search_add_db_songs(c, false));
+	EXPECT_TRUE(mpd_search_add_tag_constraint(c, MPD_OPERATOR_DEFAULT,
+						  MPD_TAG_ARTIST, "Queen"));
+	EXPECT_TRUE(mpd_search_add_position(c, 0, MPD_POSITION_AFTER_CURRENT));
+	EXPECT_TRUE(mpd_search_commit(c));
+	EXPECT_EQ(ReceiveAndCancel(), "searchadd Artist \"Queen\" position +0\n");
+
+	EXPECT_TRUE(mpd_searchcount_db_songs(c));
+	EXPECT_TRUE(mpd_search_add_tag_constraint(c, MPD_OPERATOR_DEFAULT,
+						  MPD_TAG_ARTIST, "Queen"));
+	EXPECT_TRUE(mpd_search_commit(c));
+	EXPECT_EQ(ReceiveAndCancel(), "searchcount Artist \"Queen\"\n");
+
+	EXPECT_TRUE(mpd_search_queue_songs(c, true));
+	EXPECT_TRUE(mpd_search_add_modified_since_constraint(c, MPD_OPERATOR_DEFAULT,
+							     1222632297));
+	EXPECT_TRUE(mpd_search_commit(c));
+	EXPECT_EQ(ReceiveAndCancel(), "playlistfind modified-since \"2008-09-28T20:04:57Z\"\n");
+
+	EXPECT_TRUE(mpd_search_db_songs(c, true));
+	EXPECT_TRUE(mpd_search_add_added_since_constraint(c, MPD_OPERATOR_DEFAULT,
+							  1700918707));
+	EXPECT_TRUE(mpd_search_add_sort_name(c, "Last-Modified", true));
+	EXPECT_TRUE(mpd_search_commit(c));
+	EXPECT_EQ(ReceiveAndCancel(), "find added-since \"2023-11-25T13:25:07Z\" sort -Last-Modified\n");
+
+	EXPECT_TRUE(mpd_search_db_tags(c, MPD_TAG_ALBUM));
+	EXPECT_TRUE(mpd_search_add_window(c, 0, 10));
+	EXPECT_TRUE(mpd_search_commit(c));
+	EXPECT_EQ(ReceiveAndCancel(), "list Album window 0:10\n");
+}
+
+TEST_F(CommandTest, StickerCommands)
+{
+	EXPECT_TRUE(mpd_send_sticker_set(c, "song", "foo.ogg", "rating", "5"));
+	EXPECT_EQ(ReceiveAndCancel(), "sticker \"set\" \"song\" \"foo.ogg\" \"rating\" \"5\"\n");
+
+	EXPECT_TRUE(mpd_send_sticker_inc(c, "song", "foo.ogg", "playcount", 1));
+	EXPECT_EQ(ReceiveAndCancel(), "sticker \"inc\" \"song\" \"foo.ogg\" \"playcount\" \"1\"\n");
+
+	EXPECT_TRUE(mpd_send_sticker_dec(c, "song", "foo.ogg", "playcount", 2));
+	EXPECT_EQ(ReceiveAndCancel(), "sticker \"dec\" \"song\" \"foo.ogg\" \"playcount\" \"2\"\n");
+
+	EXPECT_TRUE(mpd_send_sticker_delete(c, "song", "foo.ogg", "rating"));
+	EXPECT_EQ(ReceiveAndCancel(), "sticker \"delete\" \"song\" \"foo.ogg\" \"rating\"\n");
+
+	EXPECT_TRUE(mpd_send_sticker_get(c, "song", "foo.ogg", "rating"));
+	EXPECT_EQ(ReceiveAndCancel(), "sticker \"get\" \"song\" \"foo.ogg\" \"rating\"\n");
+
+	EXPECT_TRUE(mpd_send_sticker_list(c, "playlist", "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "sticker \"list\" \"playlist\" \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_sticker_find(c, "song", nullptr, "rating"));
+	EXPECT_EQ(ReceiveAndCancel(), "sticker \"find\" \"song\" \"\" \"rating\"\n");
+
+	EXPECT_TRUE(mpd_send_sticker_find(c, "song", "foo", "rating"));
+	EXPECT_EQ(ReceiveAndCancel(), "sticker \"find\" \"song\" \"foo\" \"rating\"\n");
+
+	EXPECT_TRUE(mpd_send_stickernames(c));
+	EXPECT_EQ(ReceiveAndCancel(), "stickernames\n");
+
+	EXPECT_TRUE(mpd_send_stickertypes(c));
+	EXPECT_EQ(ReceiveAndCancel(), "stickertypes\n");
+
+	EXPECT_TRUE(mpd_send_stickernamestypes(c, nullptr));
+	EXPECT_EQ(ReceiveAndCancel(), "stickernamestypes\n");
+
+	EXPECT_TRUE(mpd_send_stickernamestypes(c, "song"));
+	EXPECT_EQ(ReceiveAndCancel(), "stickernamestypes \"song\"\n");
+}
+
+TEST_F(CommandTest, OutputCommands)
+{
+	EXPECT_TRUE(mpd_send_outputs(c));
+	EXPECT_EQ(ReceiveAndCancel(), "outputs\n");
+
+	EXPECT_TRUE(mpd_send_enable_output(c, 1));
+	EXPECT_EQ(ReceiveAndCancel(), "enableoutput \"1\"\n");
+
+	EXPECT_TRUE(mpd_send_disable_output(c, 2));
+	EXPECT_EQ(ReceiveAndCancel(), "disableoutput \"2\"\n");
+
+	EXPECT_TRUE(mpd_send_toggle_output(c, 3));
+	EXPECT_EQ(ReceiveAndCancel(), "toggleoutput \"3\"\n");
+
+	EXPECT_TRUE(mpd_send_output_set(c, 1, "dop", "1"));
+	EXPECT_EQ(ReceiveAndCancel(), "outputset \"1\" \"dop\" \"1\"\n");
+
+	EXPECT_TRUE(mpd_send_move_output(c, "My ALSA Device"));
+	EXPECT_EQ(ReceiveAndCancel(), "moveoutput \"My ALSA Device\"\n");
+}
+
+TEST_F(CommandTest, PartitionCommands)
+{
+	EXPECT_TRUE(mpd_send_newpartition(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "newpartition \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_delete_partition(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "delpartition \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_switch_partition(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "partition \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_listpartitions(c));
+	EXPECT_EQ(ReceiveAndCancel(), "listpartitions\n");
+}
+
+TEST_F(CommandTest, MessageCommands)
+{
+	EXPECT_TRUE(mpd_send_subscribe(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "subscribe \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_unsubscribe(c, "foo"));
+	EXPECT_EQ(ReceiveAndCancel(), "unsubscribe \"foo\"\n");
+
+	EXPECT_TRUE(mpd_send_send_message(c, "foo", "hello world"));
+	EXPECT_EQ(ReceiveAndCancel(), "sendmessage \"foo\" \"hello world\"\n");
+
+	EXPECT_TRUE(mpd_send_read_messages(c));
+	EXPECT_EQ(ReceiveAndCancel(), "readmessages\n");
+
+	EXPECT_TRUE(mpd_send_channels(c));
+	EXPECT_EQ(ReceiveAndCancel(), "channels\n");
+}
+
+TEST_F(CommandTest, MiscCommands)
+{
+	EXPECT_TRUE(mpd_send_status(c));
+	EXPECT_EQ(ReceiveAndCancel(), "status\n");
+
+	EXPECT_TRUE(mpd_send_stats(c));
+	EXPECT_EQ(ReceiveAndCancel(), "stats\n");
+
+	EXPECT_TRUE(mpd_send_password(c, "secret"));
+	EXPECT_EQ(ReceiveAndCancel(), "password \"secret\"\n");
+
+	EXPECT_TRUE(mpd_send_binarylimit(c, 65536));
+	EXPECT_EQ(ReceiveAndCancel(), "binarylimit \"65536\"\n");
+
+	EXPECT_TRUE(mpd_send_list_neighbors(c));
+	EXPECT_EQ(ReceiveAndCancel(), "listneighbors\n");
+
+	EXPECT_TRUE(mpd_send_command(c, "foo", "bar", "baz", nullptr));
+	EXPECT_EQ(ReceiveAndCancel(), "foo \"bar\" \"baz\"\n");
+}
+
+TEST_F(CommandTest, MoreCapabilitiesCommands)
+{
+	static constexpr enum mpd_tag_type types[] = {
+		MPD_TAG_ARTIST,
+		MPD_TAG_TITLE,
+	};
+
+	EXPECT_TRUE(mpd_send_list_tag_types_available(c));
+	EXPECT_EQ(ReceiveAndCancel(), "tagtypes \"available\"\n");
+
+	EXPECT_TRUE(mpd_send_all_tag_types(c));
+	EXPECT_EQ(ReceiveAndCancel(), "tagtypes \"all\"\n");
+
+	EXPECT_TRUE(mpd_send_reset_tag_types(c, types, 2));
+	EXPECT_EQ(ReceiveAndCancel(), "tagtypes reset Artist Title\n");
+
+	static constexpr enum mpd_protocol_feature features[] = {
+		MPD_FEATURE_HIDE_PLAYLISTS_IN_ROOT,
+	};
+
+	EXPECT_TRUE(mpd_send_list_protocol_features(c));
+	EXPECT_EQ(ReceiveAndCancel(), "protocol\n");
+
+	EXPECT_TRUE(mpd_send_list_protocol_features_available(c));
+	EXPECT_EQ(ReceiveAndCancel(), "protocol \"available\"\n");
+
+	EXPECT_TRUE(mpd_send_enable_protocol_features(c, features, 1));
+	EXPECT_EQ(ReceiveAndCancel(), "protocol enable hide_playlists_in_root\n");
+
+	EXPECT_TRUE(mpd_send_disable_protocol_features(c, features, 1));
+	EXPECT_EQ(ReceiveAndCancel(), "protocol disable hide_playlists_in_root\n");
+
+	EXPECT_TRUE(mpd_send_clear_protocol_features(c));
+	EXPECT_EQ(ReceiveAndCancel(), "protocol \"clear\"\n");
+
+	EXPECT_TRUE(mpd_send_all_protocol_features(c));
+	EXPECT_EQ(ReceiveAndCancel(), "protocol \"all\"\n");
+
+	static constexpr enum mpd_stringnormalization_option options[] = {
+		MPD_STRINGNORMALIZATION_STRIP_DIACRITICS,
+	};
+
+	EXPECT_TRUE(mpd_send_list_stringnormalization(c));
+	EXPECT_EQ(ReceiveAndCancel(), "stringnormalization\n");
+
+	EXPECT_TRUE(mpd_send_list_stringnormalization_available(c));
+	EXPECT_EQ(ReceiveAndCancel(), "stringnormalization \"available\"\n");
+
+	EXPECT_TRUE(mpd_send_enable_stringnormalization(c, options, 1));
+	EXPECT_EQ(ReceiveAndCancel(), "stringnormalization enable strip_diacritics\n");
+
+	EXPECT_TRUE(mpd_send_disable_stringnormalization(c, options, 1));
+	EXPECT_EQ(ReceiveAndCancel(), "stringnormalization disable strip_diacritics\n");
+
+	EXPECT_TRUE(mpd_send_clear_stringnormalization(c));
+	EXPECT_EQ(ReceiveAndCancel(), "stringnormalization \"clear\"\n");
+
+	EXPECT_TRUE(mpd_send_all_stringnormalization(c));
+	EXPECT_EQ(ReceiveAndCancel(), "stringnormalization \"all\"\n");
+
+	/* invalid values are rejected */
+	static constexpr enum mpd_tag_type bad_types[] = { MPD_TAG_UNKNOWN };
+	EXPECT_FALSE(mpd_send_enable_tag_types(c, bad_types, 1));
+	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_ARGUMENT);
+	EXPECT_TRUE(mpd_connection_clear_error(c));
+
+	static constexpr enum mpd_stringnormalization_option bad_options[] = { MPD_STRINGNORMALIZATION_UNKNOWN };
+	EXPECT_FALSE(mpd_send_enable_stringnormalization(c, bad_options, 1));
+	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_ARGUMENT);
+	EXPECT_TRUE(mpd_connection_clear_error(c));
+}
+
+TEST_F(CommandTest, IdleCommands)
+{
+	EXPECT_TRUE(mpd_send_idle(c));
+	EXPECT_EQ(ReceiveAndCancel(), "idle\n");
+
+	EXPECT_TRUE(mpd_send_idle_mask(c, (enum mpd_idle)(MPD_IDLE_DATABASE|MPD_IDLE_PLAYER)));
+	EXPECT_EQ(ReceiveAndCancel(), "idle database player\n");
+
+	/* unsupported flags are rejected */
+	EXPECT_FALSE(mpd_send_idle_mask(c, (enum mpd_idle)0x80000000u));
+	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_ARGUMENT);
+	EXPECT_TRUE(mpd_connection_clear_error(c));
 }
 
 #ifdef HAVE_SETLOCALE
