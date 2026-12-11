@@ -28,6 +28,12 @@
 #include <mpd/status.h>
 #include <mpd/stats.h>
 #include <mpd/send.h>
+#include <mpd/list.h>
+#include <mpd/pair.h>
+#include <mpd/song.h>
+#include <mpd/entity.h>
+#include <mpd/directory.h>
+#include <mpd/mount.h>
 
 extern "C" {
 #include "capture.h"
@@ -62,16 +68,32 @@ protected:
 	}
 
 	/**
+	 * Receive the command sent by libmpdclient.
+	 */
+	std::string Receive() {
+		const char *s = test_capture_receive(&capture);
+		return s != nullptr ? s : "(null)";
+	}
+
+	/**
 	 * Receive the command sent by libmpdclient and let "MPD"
 	 * cancel it, so the connection can be used for the next
 	 * command.
 	 */
 	std::string ReceiveAndCancel() {
-		const char *s = test_capture_receive(&capture);
+		std::string s = Receive();
 		test_capture_send(&capture, "ACK [5@0] {} cancel\n");
 		mpd_response_finish(c);
 		EXPECT_TRUE(mpd_connection_clear_error(c));
-		return s != nullptr ? s : "(null)";
+		return s;
+	}
+
+	/**
+	 * Let "MPD" send a response; it is buffered in the socket
+	 * until libmpdclient reads it.
+	 */
+	void Respond(const char *response) {
+		ASSERT_TRUE(test_capture_send(&capture, response));
 	}
 };
 
@@ -1140,6 +1162,387 @@ TEST_F(CommandTest, IdleCommands)
 	EXPECT_FALSE(mpd_send_idle_mask(c, (enum mpd_idle)0x80000000u));
 	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_ARGUMENT);
 	EXPECT_TRUE(mpd_connection_clear_error(c));
+}
+
+TEST_F(CommandTest, ServerVersion)
+{
+	const unsigned *version = mpd_connection_get_server_version(c);
+	ASSERT_NE(version, nullptr);
+	EXPECT_EQ(version[0], 0u);
+	EXPECT_EQ(version[1], 21u);
+	EXPECT_EQ(version[2], 0u);
+
+	EXPECT_EQ(mpd_connection_cmp_server_version(c, 0, 21, 0), 0);
+	EXPECT_GT(mpd_connection_cmp_server_version(c, 0, 20, 99), 0);
+	EXPECT_LT(mpd_connection_cmp_server_version(c, 0, 21, 1), 0);
+	EXPECT_LT(mpd_connection_cmp_server_version(c, 1, 0, 0), 0);
+}
+
+TEST_F(CommandTest, ServerError)
+{
+	Respond("ACK [50@0] {playid} No such song\n");
+	EXPECT_FALSE(mpd_run_play_id(c, 42));
+	EXPECT_EQ(Receive(), "playid \"42\"\n");
+
+	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_SERVER);
+	EXPECT_EQ(mpd_connection_get_server_error(c), MPD_SERVER_ERROR_NO_EXIST);
+	EXPECT_EQ(mpd_connection_get_server_error_location(c), 0u);
+	EXPECT_STREQ(mpd_connection_get_error_message(c), "No such song");
+
+	/* a server error can be cleared */
+	EXPECT_TRUE(mpd_connection_clear_error(c));
+	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_SUCCESS);
+
+	Respond("OK\n");
+	EXPECT_TRUE(mpd_run_play_id(c, 42));
+	EXPECT_EQ(Receive(), "playid \"42\"\n");
+}
+
+TEST_F(CommandTest, CommandList)
+{
+	Respond("list_OK\nlist_OK\nOK\n");
+	EXPECT_TRUE(mpd_command_list_begin(c, true));
+	EXPECT_TRUE(mpd_send_play(c));
+	EXPECT_TRUE(mpd_send_stop(c));
+	EXPECT_TRUE(mpd_command_list_end(c));
+	EXPECT_EQ(Receive(), "command_list_ok_begin\nplay\nstop\ncommand_list_end\n");
+
+	EXPECT_TRUE(mpd_response_next(c));
+	EXPECT_TRUE(mpd_response_next(c));
+	EXPECT_TRUE(mpd_response_finish(c));
+
+	/* an error in the second command */
+	Respond("ACK [50@1] {playid} No such song\n");
+	EXPECT_TRUE(mpd_command_list_begin(c, false));
+	EXPECT_TRUE(mpd_send_play(c));
+	EXPECT_TRUE(mpd_send_play_id(c, 42));
+	EXPECT_TRUE(mpd_command_list_end(c));
+	EXPECT_EQ(Receive(), "command_list_begin\nplay\nplayid \"42\"\ncommand_list_end\n");
+
+	EXPECT_FALSE(mpd_response_finish(c));
+	EXPECT_EQ(mpd_connection_get_server_error(c), MPD_SERVER_ERROR_NO_EXIST);
+	EXPECT_EQ(mpd_connection_get_server_error_location(c), 1u);
+	EXPECT_TRUE(mpd_connection_clear_error(c));
+}
+
+TEST_F(CommandTest, RecvStatus)
+{
+	Respond("volume: 42\nstate: play\nsong: 3\nOK\n");
+	struct mpd_status *status = mpd_run_status(c);
+	ASSERT_NE(status, nullptr);
+	EXPECT_EQ(Receive(), "status\n");
+
+	EXPECT_EQ(mpd_status_get_volume(status), 42);
+	EXPECT_EQ(mpd_status_get_state(status), MPD_STATE_PLAY);
+	EXPECT_EQ(mpd_status_get_song_pos(status), 3);
+	mpd_status_free(status);
+}
+
+TEST_F(CommandTest, RecvStats)
+{
+	Respond("artists: 3\nsongs: 5\nOK\n");
+	struct mpd_stats *stats = mpd_run_stats(c);
+	ASSERT_NE(stats, nullptr);
+	EXPECT_EQ(Receive(), "stats\n");
+
+	EXPECT_EQ(mpd_stats_get_number_of_artists(stats), 3u);
+	EXPECT_EQ(mpd_stats_get_number_of_songs(stats), 5u);
+	mpd_stats_free(stats);
+}
+
+TEST_F(CommandTest, RecvSong)
+{
+	Respond("file: foo.ogg\nArtist: Foo\nPos: 3\nId: 42\nOK\n");
+	struct mpd_song *song = mpd_run_current_song(c);
+	ASSERT_NE(song, nullptr);
+	EXPECT_EQ(Receive(), "currentsong\n");
+
+	EXPECT_STREQ(mpd_song_get_uri(song), "foo.ogg");
+	EXPECT_STREQ(mpd_song_get_tag(song, MPD_TAG_ARTIST, 0), "Foo");
+	EXPECT_EQ(mpd_song_get_pos(song), 3u);
+	EXPECT_EQ(mpd_song_get_id(song), 42u);
+	mpd_song_free(song);
+
+	/* no current song */
+	Respond("OK\n");
+	EXPECT_EQ(mpd_run_current_song(c), nullptr);
+	EXPECT_EQ(Receive(), "currentsong\n");
+	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_SUCCESS);
+}
+
+TEST_F(CommandTest, RecvEntities)
+{
+	Respond("directory: foo\n"
+		"Last-Modified: 2008-09-28T20:04:57Z\n"
+		"file: foo/bar.ogg\n"
+		"Title: Bar\n"
+		"playlist: baz\n"
+		"OK\n");
+	EXPECT_TRUE(mpd_send_list_meta(c, "foo"));
+	EXPECT_EQ(Receive(), "lsinfo \"foo\"\n");
+
+	struct mpd_entity *entity = mpd_recv_entity(c);
+	ASSERT_NE(entity, nullptr);
+	ASSERT_EQ(mpd_entity_get_type(entity), MPD_ENTITY_TYPE_DIRECTORY);
+	EXPECT_STREQ(mpd_directory_get_path(mpd_entity_get_directory(entity)), "foo");
+	EXPECT_EQ(mpd_directory_get_last_modified(mpd_entity_get_directory(entity)),
+		  1222632297);
+	mpd_entity_free(entity);
+
+	entity = mpd_recv_entity(c);
+	ASSERT_NE(entity, nullptr);
+	ASSERT_EQ(mpd_entity_get_type(entity), MPD_ENTITY_TYPE_SONG);
+	EXPECT_STREQ(mpd_song_get_uri(mpd_entity_get_song(entity)), "foo/bar.ogg");
+	EXPECT_STREQ(mpd_song_get_tag(mpd_entity_get_song(entity), MPD_TAG_TITLE, 0),
+		     "Bar");
+	mpd_entity_free(entity);
+
+	entity = mpd_recv_entity(c);
+	ASSERT_NE(entity, nullptr);
+	ASSERT_EQ(mpd_entity_get_type(entity), MPD_ENTITY_TYPE_PLAYLIST);
+	EXPECT_STREQ(mpd_playlist_get_path(mpd_entity_get_playlist(entity)), "baz");
+	mpd_entity_free(entity);
+
+	EXPECT_EQ(mpd_recv_entity(c), nullptr);
+	EXPECT_TRUE(mpd_response_finish(c));
+}
+
+TEST_F(CommandTest, RecvPlaylists)
+{
+	Respond("playlist: foo\nLast-Modified: 2008-09-28T20:04:57Z\n"
+		"playlist: bar\nOK\n");
+	EXPECT_TRUE(mpd_send_list_playlists(c));
+	EXPECT_EQ(Receive(), "listplaylists\n");
+
+	struct mpd_playlist *playlist = mpd_recv_playlist(c);
+	ASSERT_NE(playlist, nullptr);
+	EXPECT_STREQ(mpd_playlist_get_path(playlist), "foo");
+	EXPECT_EQ(mpd_playlist_get_last_modified(playlist), 1222632297);
+	mpd_playlist_free(playlist);
+
+	playlist = mpd_recv_playlist(c);
+	ASSERT_NE(playlist, nullptr);
+	EXPECT_STREQ(mpd_playlist_get_path(playlist), "bar");
+	mpd_playlist_free(playlist);
+
+	EXPECT_EQ(mpd_recv_playlist(c), nullptr);
+	EXPECT_TRUE(mpd_response_finish(c));
+}
+
+TEST_F(CommandTest, RecvIds)
+{
+	Respond("Id: 42\nOK\n");
+	EXPECT_EQ(mpd_run_add_id(c, "foo.ogg"), 42);
+	EXPECT_EQ(Receive(), "addid \"foo.ogg\"\n");
+
+	Respond("updating_db: 7\nOK\n");
+	EXPECT_EQ(mpd_run_update(c, nullptr), 7u);
+	EXPECT_EQ(Receive(), "update\n");
+
+	Respond("cpos: 3\nId: 42\ncpos: 4\nId: 43\nOK\n");
+	EXPECT_TRUE(mpd_send_queue_changes_brief(c, 1));
+	EXPECT_EQ(Receive(), "plchangesposid \"1\"\n");
+
+	unsigned position, id;
+	EXPECT_TRUE(mpd_recv_queue_change_brief(c, &position, &id));
+	EXPECT_EQ(position, 3u);
+	EXPECT_EQ(id, 42u);
+	EXPECT_TRUE(mpd_recv_queue_change_brief(c, &position, &id));
+	EXPECT_EQ(position, 4u);
+	EXPECT_EQ(id, 43u);
+	EXPECT_FALSE(mpd_recv_queue_change_brief(c, &position, &id));
+	EXPECT_TRUE(mpd_response_finish(c));
+}
+
+TEST_F(CommandTest, RecvVolume)
+{
+	Respond("volume: 42\nOK\n");
+	EXPECT_EQ(mpd_run_get_volume(c), 42);
+	EXPECT_EQ(Receive(), "getvol\n");
+
+	/* no mixer */
+	Respond("OK\n");
+	EXPECT_EQ(mpd_run_get_volume(c), -1);
+	EXPECT_EQ(Receive(), "getvol\n");
+	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_SUCCESS);
+}
+
+TEST_F(CommandTest, RecvReplayGainStatus)
+{
+	Respond("replay_gain_mode: track\nOK\n");
+	EXPECT_EQ(mpd_run_replay_gain_status(c), MPD_REPLAY_TRACK);
+	EXPECT_EQ(Receive(), "replay_gain_status\n");
+}
+
+TEST_F(CommandTest, RecvIdle)
+{
+	Respond("changed: player\nchanged: mixer\nOK\n");
+	EXPECT_EQ(mpd_run_idle(c), MPD_IDLE_PLAYER|MPD_IDLE_MIXER);
+	EXPECT_EQ(Receive(), "idle\n");
+
+	Respond("changed: database\nOK\n");
+	EXPECT_EQ(mpd_run_idle_mask(c, MPD_IDLE_DATABASE), MPD_IDLE_DATABASE);
+	EXPECT_EQ(Receive(), "idle database\n");
+}
+
+TEST_F(CommandTest, RecvOutputs)
+{
+	Respond("outputid: 0\noutputname: foo\nplugin: alsa\noutputenabled: 1\n"
+		"attribute: dop=0\n"
+		"outputid: 1\noutputname: bar\nplugin: null\noutputenabled: 0\n"
+		"OK\n");
+	EXPECT_TRUE(mpd_send_outputs(c));
+	EXPECT_EQ(Receive(), "outputs\n");
+
+	struct mpd_output *output = mpd_recv_output(c);
+	ASSERT_NE(output, nullptr);
+	EXPECT_EQ(mpd_output_get_id(output), 0u);
+	EXPECT_STREQ(mpd_output_get_name(output), "foo");
+	EXPECT_STREQ(mpd_output_get_plugin(output), "alsa");
+	EXPECT_TRUE(mpd_output_get_enabled(output));
+	EXPECT_STREQ(mpd_output_get_attribute(output, "dop"), "0");
+	mpd_output_free(output);
+
+	output = mpd_recv_output(c);
+	ASSERT_NE(output, nullptr);
+	EXPECT_EQ(mpd_output_get_id(output), 1u);
+	EXPECT_STREQ(mpd_output_get_name(output), "bar");
+	EXPECT_FALSE(mpd_output_get_enabled(output));
+	mpd_output_free(output);
+
+	EXPECT_EQ(mpd_recv_output(c), nullptr);
+	EXPECT_TRUE(mpd_response_finish(c));
+}
+
+TEST_F(CommandTest, RecvStickers)
+{
+	Respond("sticker: rating=5\nsticker: playcount=42\nOK\n");
+	EXPECT_TRUE(mpd_send_sticker_list(c, "song", "foo.ogg"));
+	EXPECT_EQ(Receive(), "sticker \"list\" \"song\" \"foo.ogg\"\n");
+
+	struct mpd_pair *pair = mpd_recv_sticker(c);
+	ASSERT_NE(pair, nullptr);
+	EXPECT_STREQ(pair->name, "rating");
+	EXPECT_STREQ(pair->value, "5");
+	mpd_return_sticker(c, pair);
+
+	pair = mpd_recv_sticker(c);
+	ASSERT_NE(pair, nullptr);
+	EXPECT_STREQ(pair->name, "playcount");
+	EXPECT_STREQ(pair->value, "42");
+	mpd_return_sticker(c, pair);
+
+	EXPECT_EQ(mpd_recv_sticker(c), nullptr);
+	EXPECT_TRUE(mpd_response_finish(c));
+}
+
+TEST_F(CommandTest, RecvMisc)
+{
+	Respond("partition: default\npartition: foo\nOK\n");
+	EXPECT_TRUE(mpd_send_listpartitions(c));
+	EXPECT_EQ(Receive(), "listpartitions\n");
+
+	struct mpd_partition *partition = mpd_recv_partition(c);
+	ASSERT_NE(partition, nullptr);
+	EXPECT_STREQ(mpd_partition_get_name(partition), "default");
+	mpd_partition_free(partition);
+	partition = mpd_recv_partition(c);
+	ASSERT_NE(partition, nullptr);
+	EXPECT_STREQ(mpd_partition_get_name(partition), "foo");
+	mpd_partition_free(partition);
+	EXPECT_EQ(mpd_recv_partition(c), nullptr);
+	EXPECT_TRUE(mpd_response_finish(c));
+
+	Respond("channel: foo\nmessage: hello\nOK\n");
+	EXPECT_TRUE(mpd_send_read_messages(c));
+	EXPECT_EQ(Receive(), "readmessages\n");
+
+	struct mpd_message *message = mpd_recv_message(c);
+	ASSERT_NE(message, nullptr);
+	EXPECT_STREQ(mpd_message_get_channel(message), "foo");
+	EXPECT_STREQ(mpd_message_get_text(message), "hello");
+	mpd_message_free(message);
+	EXPECT_EQ(mpd_recv_message(c), nullptr);
+	EXPECT_TRUE(mpd_response_finish(c));
+
+	Respond("mount: \nmount: foo\nstorage: nfs://server/share\nOK\n");
+	EXPECT_TRUE(mpd_send_list_mounts(c));
+	EXPECT_EQ(Receive(), "listmounts\n");
+
+	struct mpd_mount *mnt = mpd_recv_mount(c);
+	ASSERT_NE(mnt, nullptr);
+	EXPECT_STREQ(mpd_mount_get_uri(mnt), "");
+	mpd_mount_free(mnt);
+	mnt = mpd_recv_mount(c);
+	ASSERT_NE(mnt, nullptr);
+	EXPECT_STREQ(mpd_mount_get_uri(mnt), "foo");
+	EXPECT_STREQ(mpd_mount_get_storage(mnt), "nfs://server/share");
+	mpd_mount_free(mnt);
+	EXPECT_EQ(mpd_recv_mount(c), nullptr);
+	EXPECT_TRUE(mpd_response_finish(c));
+
+	Respond("neighbor: smb://FOO\nname: Foo\nOK\n");
+	EXPECT_TRUE(mpd_send_list_neighbors(c));
+	EXPECT_EQ(Receive(), "listneighbors\n");
+
+	struct mpd_neighbor *neighbor = mpd_recv_neighbor(c);
+	ASSERT_NE(neighbor, nullptr);
+	EXPECT_STREQ(mpd_neighbor_get_uri(neighbor), "smb://FOO");
+	EXPECT_STREQ(mpd_neighbor_get_display_name(neighbor), "Foo");
+	mpd_neighbor_free(neighbor);
+	EXPECT_EQ(mpd_recv_neighbor(c), nullptr);
+	EXPECT_TRUE(mpd_response_finish(c));
+
+	Respond("Artist: Foo\nArtist: Bar\nOK\n");
+	EXPECT_TRUE(mpd_search_db_tags(c, MPD_TAG_ARTIST));
+	EXPECT_TRUE(mpd_search_commit(c));
+	EXPECT_EQ(Receive(), "list Artist\n");
+
+	struct mpd_pair *pair = mpd_recv_pair_tag(c, MPD_TAG_ARTIST);
+	ASSERT_NE(pair, nullptr);
+	EXPECT_STREQ(pair->value, "Foo");
+	mpd_return_pair(c, pair);
+	pair = mpd_recv_pair_tag(c, MPD_TAG_ARTIST);
+	ASSERT_NE(pair, nullptr);
+	EXPECT_STREQ(pair->value, "Bar");
+	mpd_return_pair(c, pair);
+	EXPECT_EQ(mpd_recv_pair_tag(c, MPD_TAG_ARTIST), nullptr);
+	EXPECT_TRUE(mpd_response_finish(c));
+}
+
+TEST_F(CommandTest, RecvBinary)
+{
+	char buffer[64];
+
+	Respond("size: 5\nbinary: 5\nHELLO\nOK\n");
+	EXPECT_EQ(mpd_run_albumart(c, "foo.ogg", 0, buffer, sizeof(buffer)), 5);
+	EXPECT_EQ(Receive(), "albumart \"foo.ogg\" \"0\"\n");
+	EXPECT_EQ(std::string(buffer, 5), "HELLO");
+
+	/* binary data may contain newlines */
+	Respond("size: 3\ntype: image/png\nbinary: 3\nA\nB\nOK\n");
+	EXPECT_TRUE(mpd_send_readpicture(c, "foo.ogg", 0));
+	EXPECT_EQ(Receive(), "readpicture \"foo.ogg\" \"0\"\n");
+	EXPECT_EQ(mpd_recv_readpicture(c, buffer, sizeof(buffer)), 3);
+	EXPECT_EQ(std::string(buffer, 3), "A\nB");
+	EXPECT_TRUE(mpd_response_finish(c));
+
+	/* a song without a picture */
+	Respond("OK\n");
+	EXPECT_EQ(mpd_run_readpicture(c, "foo.ogg", 0, buffer, sizeof(buffer)), -1);
+	EXPECT_EQ(Receive(), "readpicture \"foo.ogg\" \"0\"\n");
+	EXPECT_EQ(mpd_connection_get_error(c), MPD_ERROR_SUCCESS);
+}
+
+TEST_F(CommandTest, RecvFingerprint)
+{
+	char buffer[64];
+
+	Respond("chromaprint: AQAAE0mUaEkSRZEGAA\nOK\n");
+	EXPECT_STREQ(mpd_run_getfingerprint_chromaprint(c, "foo.ogg",
+							buffer, sizeof(buffer)),
+		     "AQAAE0mUaEkSRZEGAA");
+	EXPECT_EQ(Receive(), "getfingerprint \"foo.ogg\"\n");
 }
 
 #ifdef HAVE_SETLOCALE
