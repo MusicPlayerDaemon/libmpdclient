@@ -27,11 +27,13 @@ test(
   't_parser',
   executable(
     't_parser',
-    't_parser.c',
+    't_parser.cxx',
     include_directories: inc,
+    override_options: ['cpp_std=c++17'],
     dependencies: [
       libmpdclient_dep,
-      check_dep,
+      gtest_dep,
     ],
   ),
+  protocol: 'gtest',
 )
