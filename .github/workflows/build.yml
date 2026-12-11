@@ -30,7 +30,7 @@ jobs:
         run: |
           sudo apt install -y --no-install-recommends \
             meson \
-            check
+            libgtest-dev
 
       - name: Full Build
         uses: BSFishy/meson-build@v1.0.3
@@ -65,7 +65,7 @@ jobs:
         run: |
           brew install \
             meson ninja \
-            check
+            googletest
 
       - name: Meson Build
         uses: BSFishy/meson-build@v1.0.3

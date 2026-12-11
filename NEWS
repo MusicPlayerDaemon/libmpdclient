@@ -2,6 +2,7 @@ libmpdclient 2.28 (not yet released)
 * connection: prevent emitting of SIGPIPE
 * song: fix floating point rounding error
 * don't define _GNU_SOURCE on Windows (smaller MinGW binaries)
+* test: migrate from "check" to GoogleTest
 * support MPD protocol 0.24
   - status: add mpd_status_get_last_loaded_playlist()
 * support MPD protocol 0.25

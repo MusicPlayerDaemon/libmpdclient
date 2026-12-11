@@ -205,7 +205,6 @@ endif
 
 if get_option('test')
   add_languages('cpp', native: false)
-  check_dep = dependency('check')
   gtest_dep = dependency('gtest', main: true,
                          include_type: 'system',
                          fallback: ['gtest', 'gtest_main_dep'])
