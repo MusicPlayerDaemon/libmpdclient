@@ -5,12 +5,14 @@ executable('main',
   ])
 
 test('t_iso8601', executable('t_iso8601',
-  't_iso8601.c',
+  't_iso8601.cxx',
   '../src/iso8601.c',
   include_directories: inc,
+  override_options: ['cpp_std=c++17'],
   dependencies: [
-    check_dep,
-  ]))
+    gtest_dep,
+  ]),
+  protocol: 'gtest')
 
 test('t_commands', executable('t_commands',
   't_commands.c',
