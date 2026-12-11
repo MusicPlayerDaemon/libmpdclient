@@ -240,7 +240,7 @@ mpd_send_u_s_command(struct mpd_connection *connection, const char *command,
 {
 	char arg1_string[INTLEN];
 
-	snprintf(arg1_string, sizeof(arg1_string), "%i", arg1);
+	snprintf(arg1_string, sizeof(arg1_string), "%u", arg1);
 	return mpd_send_command(connection, command,
 				arg1_string, arg2, NULL);
 }
@@ -251,7 +251,7 @@ mpd_send_u_s_s_command(struct mpd_connection *connection, const char *command,
 {
 	char arg1_string[INTLEN];
 
-	snprintf(arg1_string, sizeof(arg1_string), "%i", arg1);
+	snprintf(arg1_string, sizeof(arg1_string), "%u", arg1);
 	return mpd_send_command(connection, command,
 				arg1_string, arg2, arg3, NULL);
 }
@@ -379,7 +379,7 @@ mpd_send_range_u_command(struct mpd_connection *connection,
 	char arg1_string[INTLEN*2+1], arg2_string[INTLEN];
 
 	format_range(arg1_string, sizeof(arg1_string), start, end);
-	snprintf(arg2_string, sizeof(arg2_string), "%i", arg2);
+	snprintf(arg2_string, sizeof(arg2_string), "%u", arg2);
 	return mpd_send_command(connection, command,
 				arg1_string, arg2_string, NULL);
 }

@@ -4,6 +4,7 @@ libmpdclient 2.28 (not yet released)
 * song: fix floating point rounding error
 * song: copy the audio format in mpd_song_dup()
 * status: fix parsing the third digit of "elapsed"
+* fix formatting of unsigned arguments above INT_MAX
 * don't define _GNU_SOURCE on Windows (smaller MinGW binaries)
 * test: migrate from "check" to GoogleTest
 * support MPD protocol 0.24
