@@ -42,7 +42,7 @@ format_frange(char *buffer, size_t size, float start, float end)
 	const locale_t old_locale = uselocale(my_locale);
 #endif
 
-	/* the special value 0.0 means "open range" */
+	/* a negative end value means "open range" */
 	if (end >= 0)
 		snprintf(buffer, size, "%1.3f:%1.3f", (double)start, (double)end);
 	else
